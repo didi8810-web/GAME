@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>小精靈的繽紛點心派對 2.0</title>
+    <style>
+        body { font-family: 'Microsoft JhengHei', sans-serif; background-color: #fff9db; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
+        #game-box { background: white; padding: 30px; border-radius: 30px; box-shadow: 0 15px 35px rgba(0,0,0,0.1); text-align: center; max-width: 600px; width: 90%; border: 6px solid #ffec99; }
+        .elf-msg { background: #fff4e6; padding: 15px; border-radius: 20px; margin-bottom: 15px; font-weight: bold; font-size: 1.2rem; color: #d9480f; }
+        canvas { cursor: pointer; border-radius: 15px; margin: 10px 0; }
+        .ui-area { margin-top: 20px; min-height: 100px; }
+        input[type="number"] { width: 50px; font-size: 24px; text-align: center; border: 2px solid #ffa94d; border-radius: 8px; }
+        .fraction-input { font-size: 30px; display: inline-block; vertical-align: middle; }
+        .line { border-bottom: 3px solid #333; margin: 2px 0; }
+        button { background-color: #fab005; color: white; border: none; padding: 10px 25px; border-radius: 15px; font-size: 20px; cursor: pointer; margin: 5px; box-shadow: 0 4px 0 #f08c00; }
+        button:hover { background-color: #fcc419; }
+        #feedback { font-size: 24px; font-weight: bold; margin-top: 15px; height: 35px; }
+        .score-board { font-size: 18px; color: #868e96; margin-top: 10px; }
+        .compare-btn { font-size: 35px; width: 70px; }
+        #win-screen { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.95); flex-direction: column; align-items: center; justify-content: center; z-index: 100; }
+    </style>
+</head>
+<body>
+
+<div id="game-box">
+    <div class="score-board">🏆 目前積分：<span id="score">0</span> / 150</div>
+    <div class="elf-msg" id="msg">載入中...</div>
+    
+    <div id="canvas-container">
+        <canvas id="gameCanvas" width="300" height="300"></canvas>
+    </div>
+
+    <div class="ui-area" id="ui"></div>
+    <div id="feedback"></div>
+</div>
+
+<div id="win-screen">
+    <h1 style="font-size: 60px; color: #f08c00;">🎉 太厲害了！ 🎉</h1>
+    <p style="font-size: 24px; color: #5c940d;">你已經掌握了分數精髓，精靈們為你感到驕傲！</p>
+    <button onclick="location.reload()">再玩一次</button>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const msgEl = document.getElementById('msg');
+    const uiEl = document.getElementById('ui');
+    const feedbackEl = document.getElementById('feedback');
+    const scoreEl = document.getElementById('score');
+    
+    let score = 0;
+    let currentMode = 0; // 0: 寫分數, 1: 塗色, 2: 比較
+    let task = {};
+    let userColored = 0;
+    const colors = ['#3b82f6', '#ec4899', '#10b981', '#f59e0b', '#8b5cf6'];
+    let currentColor = colors[0];
+
+    function initTask() {
+        if (score >= 150) {
+            document.getElementById('win-screen').style.display = 'flex';
+            return;
+        }
+
+        currentMode = Math.floor(Math.random() * 3);
+        currentColor = colors[Math.floor(Math.random() * colors.length)];
+        const den = [2, 3, 4, 6, 8][Math.floor(Math.random() * 5)];
+        const num = Math.floor(Math.random() * (den - 1)) + 1;
+        task = { num, den, shape: Math.random() > 0.5 ? 'circle' : 'square', userNum: 0 };
+        userColored = 0;
+        
+        render();
+    }
+
+    function render() {
+        feedbackEl.innerText = "";
+        uiEl.innerHTML = "";
+        drawShape(currentMode === 1 ? 0 : task.num); // 塗色模式初始為0
+
+        if (currentMode === 0) { // 寫分數
+            msgEl.innerText = "請觀察圖示，寫出它是幾分之幾？";
+            uiEl.innerHTML = `
+                <div class="fraction-input">
+                    <input type="number" id="ansNum"> <div class="line"></div> <input type="number" id="ansDen">
+                </div>
+                <br><button onclick="checkWrite()">送出答案</button>
+            `;
+        } else if (currentMode === 1) { // 塗色
+            msgEl.innerText = `請點選圖示，塗出 ${task.num}/${task.den} 的面積！`;
+            uiEl.innerHTML = `<button onclick="checkColor()">塗好了！</button>`;
+        } else { // 比較
+            const den = task.den;
+            const num2 = Math.floor(Math.random() * (den - 1)) + 1;
+            task.num2 = num2;
+            msgEl.innerText = "比比看，哪邊的分數比較大？";
+            drawCompare(task.num, task.num2, den);
+            uiEl.innerHTML = `
+                <button class="compare-btn" onclick="checkCompare('>')">></button>
+                <button class="compare-btn" onclick="checkCompare('=')">=</button>
+                <button class="compare-btn" onclick="checkCompare('<')"><</button>
+            `;
+        }
+    }
+
+    function drawShape(numToFill) {
+        ctx.clearRect(0, 0, 300, 300);
+        const centerX = 150, centerY = 150;
+        if (task.shape === 'circle') {
+            for (let i = 0; i < task.den; i++) {
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, 100, (i*2*Math.PI)/task.den - Math.PI/2, ((i+1)*2*Math.PI)/task.den - Math.PI/2);
+                ctx.fillStyle = i < numToFill ? currentColor : '#fff';
+                ctx.fill();
+                ctx.strokeStyle = '#333'; ctx.lineWidth = 2; ctx.stroke();
+            }
+        } else {
+            const w = 200, h = 100, x = 50, y = 100;
+            const step = w / task.den;
+            for (let i = 0; i < task.den; i++) {
+                ctx.beginPath();
+                ctx.rect(x + i*step, y, step, h);
+                ctx.fillStyle = i < numToFill ? currentColor : '#fff';
+                ctx.fill();
+                ctx.strokeStyle = '#333'; ctx.stroke();
+            }
+        }
+    }
+
+    function drawCompare(n1, n2, den) {
+        ctx.clearRect(0, 0, 300, 300);
+        ctx.font = "20px Arial"; ctx.fillStyle = "#333";
+        ctx.fillText(`${n1}/${den}`, 50, 250);
+        ctx.fillText(`${n2}/${den}`, 210, 250);
+        // 畫兩個小圖
+        drawMini(50, 100, n1, den, 80);
+        drawMini(170, 100, n2, den, 80);
+    }
+
+    function drawMini(x, y, n, d, size) {
+        const step = size/d;
+        for(let i=0; i<d; i++) {
+            ctx.beginPath(); ctx.rect(x + i*step, y, step, size/2);
+            ctx.fillStyle = i < n ? currentColor : '#fff';
+            ctx.fill(); ctx.stroke();
+        }
+    }
+
+    canvas.onclick = (e) => {
+        if (currentMode !== 1) return;
+        userColored = (userColored + 1) % (task.den + 1);
+        drawShape(userColored);
+    };
+
+    function checkWrite() {
+        const n = parseInt(document.getElementById('ansNum').value);
+        const d = parseInt(document.getElementById('ansDen').value);
+        if (n === task.num && d === task.den) win(20); else fail();
+    }
+
+    function checkColor() {
+        if (userColored === task.num) win(20); else fail();
+    }
+
+    function checkCompare(symbol) {
+        let correct = '=';
+        if (task.num > task.num2) correct = '>';
+        else if (task.num < task.num2) correct = '<';
+        if (symbol === correct) win(20); else fail();
+    }
+
+    function win(pts) {
+        score += pts;
+        scoreEl.innerText = score;
+        feedbackEl.style.color = "green";
+        feedbackEl.innerText = "⭐ 答對了！加 " + pts + " 分！ ⭐";
+        setTimeout(initTask, 1200);
+    }
+
+    function fail() {
+        feedbackEl.style.color = "red";
+        feedbackEl.innerText = "❌ 再試一次看看喔！";
+    }
+
+    initTask();
+</script>
+</body>
+</html>
